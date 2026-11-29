@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from storyboard_renderer.daily_visual import exact
+from storyboard_renderer.daily_visual import exact, visible_fraction
 from storyboard_renderer.grounding import NeedsReview
 
 
@@ -42,3 +42,24 @@ def test_subpixel_partial_band_is_not_promoted(tmp_path):
             "labels": ["Light", "Ball", "Wall"], "require_partial": True}
     with pytest.raises(NeedsReview, match="no resolvable partially lit"):
         exact(data, (360, 640), tmp_path / "near-point.png")
+
+
+def test_analytic_visibility_distinguishes_dark_partial_and_lit():
+    emitter, disk = (0, -10, 10), (10, 0, 2)
+    assert visible_fraction((0, -1, 1), disk, (20, 0)) == 0
+    assert 0 < visible_fraction(emitter, disk, (20, 0)) < 1
+    assert visible_fraction(emitter, disk, (20, 30)) == 1
+
+
+@pytest.mark.parametrize("center", [.45, .50])
+def test_exact_band_comparison_changes_only_source_width(tmp_path, center):
+    data = {"operation": "shadow-bands", "scene": [.18, center, .52, center, .055, .81],
+            "widths": [.04, .14], "labels": ["Narrow source", "Wide source"]}
+    result = exact(data, (360, 640), tmp_path / "bands.png")["proof"]
+    assert result["scene"] == data["scene"]
+    short, wide = result["bands"]
+    assert short["partial_height_fraction"] < wide["partial_height_fraction"]
+    reversed_ = exact({**data, "widths": [.14, .04]}, (360, 640), tmp_path / "reverse.png")["proof"]
+    assert reversed_["bands"][0]["partial_height_fraction"] == wide["partial_height_fraction"]
+    with pytest.raises(NeedsReview, match="distinct source widths"):
+        exact({**data, "widths": [.14, .14]}, (360, 640), tmp_path / "same.png")

@@ -115,6 +115,61 @@ def ray_paths(data, size, draw):
     return proof
 
 
+def visible_fraction(emitter, disk, screen):
+    """Fraction of a straight source segment visible at one point on a screen."""
+    ex, lower, upper = emitter
+    ox, oy, radius = disk
+    sx, sy = screen
+    dx, dy = sx-ox, sy-oy
+    divisor = dx*dx-radius*radius
+    offset = radius*math.sqrt(dx*dx+dy*dy-radius*radius)
+    slopes = ((dx*dy-offset)/divisor, (dx*dy+offset)/divisor)
+    near, far = sorted(sy+(ex-sx)*slope for slope in slopes)
+    obscured = max(0, min(far, upper)-max(near, lower))
+    return min(1, max(0, 1-obscured/(upper-lower)))
+
+
+def shadow_bands(data, size, draw):
+    w, h = size
+    scene = data.get("scene")
+    widths = data.get("widths")
+    names = data.get("labels")
+    if (not isinstance(scene, list) or len(scene) != 6
+            or not isinstance(widths, list) or len(widths) != 2
+            or any(type(v) not in (int, float) or not math.isfinite(v) for v in (*scene, *widths))
+            or not isinstance(names, list) or len(names) != 2 or names[0] == names[1]
+            or any(not isinstance(name, str) or not name.strip() for name in names)):
+        raise NeedsReview("shadow bands require a shared scene, two source widths and two distinct labels")
+    ex, center, ox, oy, radius, sx = scene
+    if not (.08 <= ex < ox-radius < ox+radius < sx <= .92 and .02 <= radius <= .11
+            and .30 <= center <= .60 and .28 <= oy <= .65
+            and .006 <= min(widths) < max(widths) <= .34):
+        raise NeedsReview("shadow-band comparison needs a valid shared geometry and distinct source widths")
+    top, bottom = round(h*.255), round(h*.72)
+    disk = (ox*w, oy*h, radius*w)
+    proof = []
+    for width, name, x in zip(widths, names, (.13, .56), strict=True):
+        label(draw, name, x*w, h*.195, round(w*.036), w*.32)
+        lit = (250, 206, 107)
+        dark = (28, 39, 51)
+        partial = []
+        emitter = (ex*w, (center-width/2)*h, (center+width/2)*h)
+        for y in range(top, bottom+1):
+            fraction = visible_fraction(emitter, disk, (sx*w, y))
+            if .01 < fraction < .99:
+                partial.append(y)
+            ink = tuple(round(a+(b-a)*fraction) for a, b in zip(dark, lit, strict=True))
+            draw.line((x*w, y, (x+.30)*w, y), fill=ink)
+        if not partial or min(partial) == top or max(partial) == bottom:
+            raise NeedsReview("an authored shadow transition is absent or clipped by the screen crop")
+        proof.append({"label": name, "source_width": width,
+                      "partial_height_fraction": round(len(partial)/h, 6)})
+    ordered = sorted(proof, key=lambda row: row["source_width"])
+    if ordered[1]["partial_height_fraction"]-ordered[0]["partial_height_fraction"] < .01:
+        raise NeedsReview("the authored source widths do not establish a readable band difference")
+    return {"scene": scene, "bands": proof, "quantity": "visible source fraction (geometric schematic)"}
+
+
 def exact(data, size, target):
     w, h = size
     image = Image.new("RGB", size, "#faf6ed")
@@ -122,6 +177,8 @@ def exact(data, size, target):
     operation = data.get("operation")
     if operation == "ray-paths":
         proof = ray_paths(data, size, draw)
+    elif operation == "shadow-bands":
+        proof = shadow_bands(data, size, draw)
     elif operation == "bars":
         rows, unit = data.get("rows"), data.get("unit")
         if not isinstance(rows, list) or not 2 <= len(rows) <= 5 or not isinstance(unit, str) or not unit:
