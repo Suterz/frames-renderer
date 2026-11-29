@@ -1,5 +1,23 @@
 # Researched-video staging
 
+## 2026-11-29 — Separate evidence of a path from evidence of a wider band
+
+- The author used invented meter readings and repeatedly failed to depict
+  a real blocked/open path or a width comparison. [CCNY's demonstration](https://ccnyplanetarium.org/posts/2021/07/02/extended-light-sources-and-umbras.html)
+  explains partial visibility; [PBRT's area lights](https://pbr-book.org/4ed/Light_Sources/Area_Lights)
+  describes why an extended source yields softer shadows. Apply the concept
+  as a limited geometric proportion, not a photometric simulation.
+- `nearest-partial` keeps the authored scene and wall x coordinate, records
+  the original hint, and searches for a nearby wall point with robust
+  partial visibility. Matched image controls passed in two vertical layouts;
+  exact central targets and near-point negative were rejected.
+- `shadow-bands` calculates the visible source fraction by intersecting
+  the emitter with the two tangent directions from each screen point to
+  the opaque disk. Hold all geometry fixed except source width. Narrow/large
+  controls show about `0.069` versus `0.248` of the frame height partially
+  lit. Reversing order moves the result with its label; equal widths are
+  rejected. These are authored schematic controls, not lesson MP4s.
+
 ## 2026-11-29 — Exact straight-ray evidence
 
 - The authored shadow-control layout lacked a demonstrable blocked/open path
