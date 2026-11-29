@@ -41,12 +41,65 @@ def label(draw, text, x, y, size, width):
     draw.text((x, y), text, font=font, fill="#202c37")
 
 
+def ray_paths(data, size, draw):
+    """Draw straight paths to a common target and stop rays at an opaque disk."""
+    w, h = size
+    emitter, disk, screen = (data.get(key) for key in ("emitter", "disk", "screen"))
+    groups = ((emitter, 3), (disk, 3), (screen, 2))
+    if any(not isinstance(row, list) or len(row) != size_
+           or any(type(v) not in (int, float) or not math.isfinite(v) for v in row)
+           for row, size_ in groups):
+        raise NeedsReview("ray diagram needs emitter endpoints, an opaque disk and a screen point")
+    ex, ey1, ey2 = emitter
+    ox, oy, radius = disk
+    sx, sy = screen
+    if not (.08 <= ex < ox-radius < ox+radius < sx <= .92 and .02 <= radius <= .11
+            and .20 <= ey1 < ey2 <= .70 and .20 <= sy <= .70
+            and .20 <= oy-radius*w/h < oy+radius*w/h <= .70):
+        raise NeedsReview("keep the emitter, opaque disk and target distinct and above captions")
+
+    r = radius*w
+    cx, cy = ox*w, oy*h
+    target = (sx*w, sy*h)
+    rays = []
+    for y in (ey1, ey2):
+        start = (ex*w, y*h)
+        dx, dy = target[0]-start[0], target[1]-start[1]
+        zx, zy = start[0]-cx, start[1]-cy
+        a = dx*dx + dy*dy
+        b = 2*(zx*dx + zy*dy)
+        c = zx*zx + zy*zy - r*r
+        discriminant = b*b - 4*a*c
+        t = (-b - math.sqrt(discriminant)) / (2*a) if discriminant >= 0 else 2
+        blocked = 0 < t < 1
+        end = (start[0]+t*dx, start[1]+t*dy) if blocked else target
+        draw.line((start, end), fill="#a33e40" if blocked else "#a15c08", width=max(3, round(w*.012)))
+        rays.append({"emitter_y": y, "reaches_target": not blocked,
+                     "endpoint": [round(end[0]/w, 6), round(end[1]/h, 6)]})
+    if data.get("require_partial") and len({ray["reaches_target"] for ray in rays}) != 2:
+        raise NeedsReview("the authored screen point does not distinguish an open path from a blocked path")
+    draw.line((ex*w, ey1*h, ex*w, ey2*h), fill="#a15c08", width=max(4, round(w*.023)))
+    draw.line((sx*w, h*.20, sx*w, h*.70), fill="#314d5c", width=max(3, round(w*.01)))
+    draw.ellipse((cx-r, cy-r, cx+r, cy+r), fill="#314d5c")
+    dot = max(3, round(w*.013))
+    draw.ellipse((target[0]-dot, target[1]-dot, target[0]+dot, target[1]+dot), fill="#a15c08")
+
+    names = data.get("labels")
+    if not isinstance(names, list) or len(names) != 3 or any(not isinstance(x, str) or not x.strip() for x in names):
+        raise NeedsReview("ray diagram needs three explicit labels for the emitter, disk and screen")
+    for name, x in zip(names, (.08, .385, .69), strict=True):
+        label(draw, name, w*x, h*.735, round(w*.034), w*.23)
+    return {"emitter": emitter, "disk": disk, "screen": screen, "rays": rays, "labels": names}
+
+
 def exact(data, size, target):
     w, h = size
     image = Image.new("RGB", size, "#faf6ed")
     draw = ImageDraw.Draw(image)
     operation = data.get("operation")
-    if operation == "bars":
+    if operation == "ray-paths":
+        proof = ray_paths(data, size, draw)
+    elif operation == "bars":
         rows, unit = data.get("rows"), data.get("unit")
         if not isinstance(rows, list) or not 2 <= len(rows) <= 5 or not isinstance(unit, str) or not unit:
             raise NeedsReview("bars need two to five labeled values and a unit")
