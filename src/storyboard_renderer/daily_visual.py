@@ -147,6 +147,22 @@ def shadow_bands(data, size, draw):
         raise NeedsReview("shadow-band comparison needs a valid shared geometry and distinct source widths")
     top, bottom = round(h*.255), round(h*.72)
     disk = (ox*w, oy*h, radius*w)
+    framing = data.get("framing", "fixed")
+    if framing not in {"fixed", "shared-fit"}:
+        raise NeedsReview("unknown screen framing")
+    low, high = top/h, bottom/h
+    if framing == "shared-fit":
+        # Scan a virtual wall; both conditions get the same window and y
+        # transform. The authored geometry is left in its own coordinates.
+        samples = [point/600 for point in range(-600, 1201)]
+        covered = []
+        for width in widths:
+            emitter = (ex*w, (center-width/2)*h, (center+width/2)*h)
+            covered.extend(y for y in samples if visible_fraction(emitter, disk, (sx*w, y*h)) < .995)
+        if not covered or min(covered) == samples[0] or max(covered) == samples[-1]:
+            raise NeedsReview("could not fit the entire shadow to a common bounded display")
+        margin = max(.02, (max(covered)-min(covered))*.12)
+        low, high = min(covered)-margin, max(covered)+margin
     proof = []
     for width, name, x in zip(widths, names, (.13, .56), strict=True):
         label(draw, name, x*w, h*.195, round(w*.036), w*.32)
@@ -155,7 +171,8 @@ def shadow_bands(data, size, draw):
         partial = []
         emitter = (ex*w, (center-width/2)*h, (center+width/2)*h)
         for y in range(top, bottom+1):
-            fraction = visible_fraction(emitter, disk, (sx*w, y))
+            screen_y = (low + (high-low)*(y-top)/(bottom-top))*h
+            fraction = visible_fraction(emitter, disk, (sx*w, screen_y))
             if .01 < fraction < .99:
                 partial.append(y)
             ink = tuple(round(a+(b-a)*fraction) for a, b in zip(dark, lit, strict=True))
@@ -167,7 +184,10 @@ def shadow_bands(data, size, draw):
     ordered = sorted(proof, key=lambda row: row["source_width"])
     if ordered[1]["partial_height_fraction"]-ordered[0]["partial_height_fraction"] < .01:
         raise NeedsReview("the authored source widths do not establish a readable band difference")
-    return {"scene": scene, "bands": proof, "quantity": "visible source fraction (geometric schematic)"}
+    result = {"scene": scene, "bands": proof, "quantity": "visible source fraction (geometric schematic)"}
+    if framing == "shared-fit":
+        result.update(framing=framing, shared_wall_range=[round(low, 6), round(high, 6)])
+    return result
 
 
 def exact(data, size, target):

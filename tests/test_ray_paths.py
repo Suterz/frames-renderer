@@ -63,3 +63,15 @@ def test_exact_band_comparison_changes_only_source_width(tmp_path, center):
     assert reversed_["bands"][0]["partial_height_fraction"] == wide["partial_height_fraction"]
     with pytest.raises(NeedsReview, match="distinct source widths"):
         exact({**data, "widths": [.14, .14]}, (360, 640), tmp_path / "same.png")
+
+
+@pytest.mark.parametrize("center", [.5, .57])
+def test_shared_window_recovers_clipped_transitions_at_one_scale(tmp_path, center):
+    data = {"operation": "shadow-bands", "labels": ["Narrow source", "Wide source"],
+            "scene": [.28, center, .45, center, .1, .72], "widths": [.006, .34]}
+    with pytest.raises(NeedsReview, match="clipped"):
+        exact(data, (360, 640), tmp_path / "fixed.png")
+    result = exact({**data, "framing": "shared-fit"}, (360, 640), tmp_path / "fitted.png")["proof"]
+    assert result["scene"] == data["scene"]
+    assert result["shared_wall_range"][1] - result["shared_wall_range"][0] > .46
+    assert result["bands"][1]["partial_height_fraction"] > result["bands"][0]["partial_height_fraction"]
