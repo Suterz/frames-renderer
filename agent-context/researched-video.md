@@ -1,5 +1,13 @@
 # Researched-video staging
 
+## 2026-11-29 — Exact straight-ray evidence
+
+- The authored shadow-control layout lacked a demonstrable blocked/open path
+  to a common wall point. Added `ray-paths` for model-authored emitter
+  endpoints, opaque disk and screen target. Geometry determines where each
+  path ends and supplies a proof receipt. A requested partial-blockage state
+  refuses if both authored paths reach the point or both are blocked.
+
 ## 2026-11-29 — Frame boundary
 
 - Reuse the accepted-parent paper canvas and controlled overlays from
