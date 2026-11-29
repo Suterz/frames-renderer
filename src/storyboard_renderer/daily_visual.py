@@ -53,6 +53,9 @@ def ray_paths(data, size, draw):
     ex, ey1, ey2 = emitter
     ox, oy, radius = disk
     sx, sy = screen
+    target_mode = data.get("target_mode", "fixed")
+    if target_mode not in {"fixed", "nearest-partial"}:
+        raise NeedsReview("unknown screen target mode")
     if not (.08 <= ex < ox-radius < ox+radius < sx <= .92 and .02 <= radius <= .11
             and .20 <= ey1 < ey2 <= .70 and .20 <= sy <= .70
             and .20 <= oy-radius*w/h < oy+radius*w/h <= .70):
@@ -60,9 +63,8 @@ def ray_paths(data, size, draw):
 
     r = radius*w
     cx, cy = ox*w, oy*h
-    target = (sx*w, sy*h)
-    rays = []
-    for y in (ey1, ey2):
+
+    def trace(y, target):
         start = (ex*w, y*h)
         dx, dy = target[0]-start[0], target[1]-start[1]
         zx, zy = start[0]-cx, start[1]-cy
@@ -73,6 +75,24 @@ def ray_paths(data, size, draw):
         t = (-b - math.sqrt(discriminant)) / (2*a) if discriminant >= 0 else 2
         blocked = 0 < t < 1
         end = (start[0]+t*dx, start[1]+t*dy) if blocked else target
+        return start, end, blocked
+
+    if target_mode == "nearest-partial":
+        # Require a visible run of partially lit screen, not a single
+        # near-tangent sample that disappears at phone size. Stay near the
+        # authored hint when both edges are available.
+        eligible = []
+        for probe in range(203, 698):
+            if all(trace(ey1, (sx*w, y*h))[2] != trace(ey2, (sx*w, y*h))[2]
+                   for y in ((probe-3)/1000, probe/1000, (probe+3)/1000)):
+                eligible.append(probe/1000)
+        if not eligible:
+            raise NeedsReview("no resolvable partially lit screen point for this authored geometry")
+        sy = min(eligible, key=lambda y: (abs(y-sy), y))
+    target = (sx*w, sy*h)
+    rays = []
+    for y in (ey1, ey2):
+        start, end, blocked = trace(y, target)
         draw.line((start, end), fill="#a33e40" if blocked else "#a15c08", width=max(3, round(w*.012)))
         rays.append({"emitter_y": y, "reaches_target": not blocked,
                      "endpoint": [round(end[0]/w, 6), round(end[1]/h, 6)]})
@@ -89,7 +109,10 @@ def ray_paths(data, size, draw):
         raise NeedsReview("ray diagram needs three explicit labels for the emitter, disk and screen")
     for name, x in zip(names, (.08, .385, .69), strict=True):
         label(draw, name, w*x, h*.735, round(w*.034), w*.23)
-    return {"emitter": emitter, "disk": disk, "screen": screen, "rays": rays, "labels": names}
+    proof = {"emitter": emitter, "disk": disk, "screen": [sx, sy], "rays": rays, "labels": names}
+    if target_mode != "fixed":
+        proof.update(screen_hint=screen, target_mode=target_mode)
+    return proof
 
 
 def exact(data, size, target):
