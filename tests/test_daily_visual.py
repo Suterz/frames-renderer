@@ -4,6 +4,23 @@ from storyboard_renderer.daily_visual import documentary, exact
 from storyboard_renderer.grounding import NeedsReview
 
 
+def test_shadow_profile_wraps_condition_labels_without_shrinking_them(tmp_path):
+    from PIL import Image
+
+    target = tmp_path / "shadow.png"
+    data = {"operation": "shadow-bands", "scene": [.18, .5, .52, .5, .055, .81],
+            "widths": [.04, .14], "labels": ["Narrow penumbra", "Wide penumbra"],
+            "framing": "shared-fit"}
+    report = exact(data, (1080, 1920), target)
+    assert [row["label"] for row in report["proof"]["bands"]] == data["labels"]
+    with Image.open(target) as image:
+        # The wrapped second line is above the gradient, not written on it.
+        second_line = image.crop((140, 417, 450, 470)).convert("RGB")
+        assert any(color == (32, 44, 55) for _, color in second_line.getcolors(310 * 53))
+    with pytest.raises(NeedsReview, match="exact graphic label does not fit"):
+        exact({**data, "labels": ["Unbreakably" * 12, "Wide source"]}, (1080, 1920), target)
+
+
 def test_projection_preserves_vertices_across_routes(tmp_path):
     vertices = [[-25, 38], [25, 38], [25, 70], [-25, 70]]
     target = tmp_path / "projection.png"

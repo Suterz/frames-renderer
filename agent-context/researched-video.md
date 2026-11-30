@@ -1,5 +1,19 @@
 # Researched-video staging
 
+## 2026-11-30 — Fit two-line profile labels without reducing type size
+
+- `compact-shadow-control` exhausted local repair twice on “exact graphic
+  label does not fit: narrow penumbra”. The saved geometry did fit. The
+  comparison has vertical label room above its profiles, so allow the
+  authored wording to wrap into two lines without reducing the font.
+- The unedited authored layout now composes at 1080x1920 and its phone
+  raster remains legible. The same rule refuses an unbreakable overlong
+  word. The focused test also checks that the second line stays above
+  the profile. A drawable label does not establish that it names the
+  experimental condition correctly or that the whole storyboard teaches
+  the lesson.
+
+
 ## 2026-11-29 — Separate evidence of a path from evidence of a wider band
 
 - The author used invented meter readings and repeatedly failed to depict

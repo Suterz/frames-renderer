@@ -34,9 +34,18 @@ def approve_discovery(visual):
     Path(pending.name).replace(target)
 
 
-def label(draw, text, x, y, size, width):
+def label(draw, text, x, y, size, width, *, wrap=False):
     font = font_for(text, size)
     if draw.textlength(text, font=font) > width:
+        if wrap:
+            words = text.split()
+            splits = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+            fits = [lines for lines in splits if all(draw.textlength(line, font=font) <= width for line in lines)]
+            if fits:
+                first, second = min(fits, key=lambda lines: abs(len(lines[0]) - len(lines[1])))
+                draw.text((x, y), first, font=font, fill="#202c37")
+                draw.text((x, y + size), second, font=font, fill="#202c37")
+                return
         raise NeedsReview(f"exact graphic label does not fit: {text}")
     draw.text((x, y), text, font=font, fill="#202c37")
 
@@ -165,7 +174,7 @@ def shadow_bands(data, size, draw):
         low, high = min(covered)-margin, max(covered)+margin
     proof = []
     for width, name, x in zip(widths, names, (.13, .56), strict=True):
-        label(draw, name, x*w, h*.195, round(w*.036), w*.32)
+        label(draw, name, x*w, h*.195, round(w*.036), w*.32, wrap=True)
         lit = (250, 206, 107)
         dark = (28, 39, 51)
         partial = []
